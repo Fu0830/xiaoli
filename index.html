@@ -1350,7 +1350,14 @@ body[data-view="ticket"] #panelWallet{ display:none; }
           <button class="link-mini" id="totalReset" type="button" hidden>恢复自动</button>
         </div>
         <div class="money-row">
-          <span>折扣<span class="hint">收款百分比，100＝原价不显示</span></span>
+          <span>折扣方式</span>
+          <div class="role-seg" id="discountModeSeg">
+            <button type="button" data-mode="order" class="active">整单折扣</button>
+            <button type="button" data-mode="item">分项目折扣</button>
+          </div>
+        </div>
+        <div class="money-row" id="orderDiscountRow">
+          <span>整单折扣<span class="hint">收款百分比，100＝原价不显示</span></span>
           <input id="discount" type="number" class="control" inputmode="decimal" min="1" max="100" step="1" autocomplete="off" placeholder="100">
         </div>
         <div class="money-row">
@@ -2442,6 +2449,10 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
   function effTotal() {
     return state.total.trim() === '' ? autoTotal() : num(state.total);
   }
+  function isItemMode() { return state.discountMode === 'item'; }
+  function itemRate(it) { return isItemMode() ? parsePct(it.discount) / 100 : 1; }
+  function lineFinal(it) { return round2(lineSub(it) * itemRate(it)); }
+  function autoFinal() { return state.items.reduce(function (s, it) { return s + lineFinal(it); }, 0); }
   function discountPct() {
     var raw = parseFloat(state.discount);
     if (!isFinite(raw) || raw <= 0) return 100;
@@ -2459,7 +2470,16 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
     return s + '折';
   }
   function afterDiscount() {
+    if (isItemMode()) return state.total.trim() === '' ? autoFinal() : num(state.total);
     return effTotal() * discountRate();
+  }
+  function syncDiscountModeUI() {
+    var seg = $('#discountModeSeg');
+    if (seg) seg.querySelectorAll('button').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.mode === state.discountMode);
+    });
+    var row = $('#orderDiscountRow');
+    if (row) row.hidden = isItemMode();
   }
   function effPaid() {
     return state.paid.trim() === '' ? afterDiscount() : num(state.paid);
@@ -2615,6 +2635,9 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
     slipEl.style.backgroundImage = 'none'; slipEl.style.backgroundSize = 'auto';
     var t = effTotal(), paid = effPaid();
     var lines = state.items.map(function (it, i) {
+      var _sub = lineSub(it), _fin = lineFinal(it);
+      var _amtSmall = esc(it.qty || '0') + ' 件';
+      if (isItemMode() && round2(_sub) !== round2(_fin)) _amtSmall = money(_sub, false) + ' · ' + esc(it.qty || '0') + ' 件';
       return '<div class="tk-item">' +
           '<div class="tk-no">' + String(i + 1).padStart(2, '0') + '</div>' +
           '<div class="tk-main">' +
@@ -2624,8 +2647,8 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
             '<div class="tk-sub">' + ROLE_LABEL(it.role) + ' · ' + esc(it.name || '—') + '</div>' +
             (it.note && it.note.trim() ? '<div class="tk-note">留言 · ' + esc(it.note.trim()) + '</div>' : '') +
           '</div>' +
-          '<div class="tk-amt"><b>' + money(lineSub(it), false) + '</b>' +
-            '<small>' + esc(it.qty || '0') + ' 件</small>' +
+          '<div class="tk-amt"><b>' + money(_fin, false) + '</b>' +
+            '<small>' + _amtSmall + '</small>' +
           '</div>' +
         '</div>';
     }).join('');
@@ -2679,9 +2702,10 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
     var fTime = '<div class="tk-time"><span>' + tk.day + '</span><i></i><span>' + tk.min + '</span><i></i><span>共 ' + count + ' 项</span></div>';
     var fCols = '<div class="tk-cols"><span>明细 ITEM</span><span>数量 · 金额</span></div>';
     var fLines = '<div class="tk-lines">' + lines + '</div>';
-    var discSmall = discountRate() < 1 ? '<small style="margin-left:6px;color:var(--tk-ink-2)">' + discountLabel() + '</small>' : '';
+    var sumShown = isItemMode() ? autoFinal() : t;
+    var discSmall = (!isItemMode() && discountRate() < 1) ? '<small style="margin-left:6px;color:var(--tk-ink-2)">' + discountLabel() + '</small>' : '';
     var fSum = '<div class="tk-split"></div><div class="tk-sum">' +
-      '<div class="tk-sum-l"><small>TOTAL · 合计</small><b>' + money(t, false) + '</b>' + discSmall + '</div>' +
+      '<div class="tk-sum-l"><small>TOTAL · 合计</small><b>' + money(sumShown, false) + '</b>' + discSmall + '</div>' +
       stampBlock + '</div>';
     var _balCard = activeCard();
     var balText = _balCard ? money(round2(_balCard.balance), false) : money(0, false);
@@ -2692,7 +2716,7 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
     function ledgerRow(k, en, v, hl) {
       return '<div class="tk-row' + (hl ? ' hl' : '') + '"><span class="tk-row-k">' + esc(k) + '<em>' + esc(en) + '</em></span><i class="tk-dots"></i><b class="tk-row-v">' + v + '</b></div>';
     }
-    var ledgerRows = ledgerRow('总单合计', 'TOTAL', money(t, false), false) +
+    var ledgerRows = ledgerRow('总单合计', 'TOTAL', money(sumShown, false), false) +
       ledgerRow('实付金额', 'PAID', money(paid, false), true) +
       ledgerRow('卡内余额', 'BALANCE', balText, false);
     var fLedger = '<div class="tk-ledger">' +
@@ -2776,6 +2800,8 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
           '<div class="field"><label>金额</label>' +
             '<input class="control" data-k="amt" inputmode="decimal" value="' + esc(it.amt) + '" autocomplete="off" aria-label="金额"></div>' +
         '</div>' +
+        (isItemMode() ? '<div class="field"><label>折扣<span class="hint">收款百分比，100＝原价</span></label>' +
+          '<input class="control" data-k="discount" inputmode="decimal" min="1" max="100" step="1" value="' + esc(it.discount || '100') + '" autocomplete="off" aria-label="本项折扣"></div>' : '') +
       '</div>';
     }).join('');
   }
@@ -3080,11 +3106,14 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
     var chargeRows = state.items.filter(function (it) { return it.role !== 'recharge'; });
     var rechargeSum = round2(rechargeRows.reduce(function (s, it) { return s + lineSub(it); }, 0));
     var chargeRaw = round2(chargeRows.reduce(function (s, it) { return s + lineSub(it); }, 0));
+    var chargeFinal = isItemMode()
+      ? round2(chargeRows.reduce(function (s, it) { return s + lineFinal(it); }, 0))
+      : round2(chargeRaw * discountRate());
     if (rechargeSum > 0 && !card) { toast('充值请先选择储蓄卡'); return; }
     var chargeAmt;
     if (chargeRows.length === 0) chargeAmt = 0;
     else if (rechargeRows.length === 0) chargeAmt = effPaid();
-    else chargeAmt = round2(chargeRaw * discountRate());
+    else chargeAmt = chargeFinal;
     if (!(chargeAmt > 0) && !(rechargeSum > 0)) return;
     var desc = state.items.map(function (it) { return it.name || it.type || ''; }).filter(Boolean).join('、');
     if (desc.length > 30) desc = desc.slice(0, 30) + '…';
@@ -3199,6 +3228,7 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
       m.items.forEach(function (it) {
         if (it.note === undefined) it.note = '';
         if (!it.role || !ROLE_LABELS[it.role]) it.role = 'peipei';
+        if (it.discount === undefined || it.discount === null) it.discount = '100';
       });
     if (m.logoImg === undefined) m.logoImg = '';
     if (m.bgImg === undefined) m.bgImg = '';
@@ -3207,6 +3237,7 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
     if (m.themeImg === undefined) m.themeImg = '';
     if (m.themeName === undefined) m.themeName = '';
     if (m.discount === undefined) m.discount = '100';
+    if (m.discountMode !== 'item') m.discountMode = 'order';
     if (!Array.isArray(m.cards) || !m.cards.length) {
       var oldBal = typeof m.wBalance === 'number' && isFinite(m.wBalance) ? m.wBalance : 0;
       var oldR = Array.isArray(m.recharges) ? m.recharges : [];
@@ -3245,6 +3276,7 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
     $('#total').value = state.total;
     $('#paid').value = state.paid;
     $('#discount').value = state.discount || '100';
+    syncDiscountModeUI();
     $('#quote').value = state.quote;
     $('#name').value = state.name;
     $('#tail').value = state.tail;
@@ -4120,7 +4152,12 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
       if (segBtn) {
         var segCard = segBtn.closest('.item-card');
         if (segCard) {
-          state.items[Number(segCard.dataset.idx)].role = segBtn.dataset.role;
+          var _ri = Number(segCard.dataset.idx);
+          state.items[_ri].role = segBtn.dataset.role;
+          if (segBtn.dataset.role === 'recharge' && state.discountMode !== 'item') {
+            state.discountMode = 'item';
+          }
+          syncDiscountModeUI();
           renderItems(); renderSlip(); save();
         }
         return;
@@ -4132,17 +4169,18 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
       renderItems(); renderSlip(); save();
     });
     $('#addItem').addEventListener('click', function () {
-      state.items.push({ type: '', sub: '', role: 'peipei', name: '', note: '', qty: '1', amt: '' });
+      state.items.push({ type: '', sub: '', role: 'peipei', name: '', note: '', qty: '1', amt: '', discount: '100' });
       renderItems(); renderSlip(); save();
       var last = $('#items').lastElementChild;
       if (last) { $('[data-k=name]', last).focus(); }
     });
     $('#clearItems').addEventListener('click', function () {
       /* 清空所有点单项目，并重置合计/实付/折扣/余额 */
-      state.items = [{ type: '', sub: '', role: 'peipei', name: '', note: '', qty: '1', amt: '' }];
+      state.items = [{ type: '', sub: '', role: 'peipei', name: '', note: '', qty: '1', amt: '', discount: '100' }];
       state.total = '';
       state.paid = '';
       state.discount = '100';
+      state.discountMode = 'order';
       state.balance = DEFAULTS.balance;
       syncForm(); renderItems(); renderSlip(); save();
       toast('已清空点单项目与结算内容');
@@ -4175,6 +4213,13 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
     });
     $('#discount').addEventListener('input', function (e) {
       state.discount = e.target.value; renderSlip(); save();
+    });
+    var modeSeg = $('#discountModeSeg');
+    if (modeSeg) modeSeg.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-mode]');
+      if (!b) return;
+      state.discountMode = b.dataset.mode;
+      syncDiscountModeUI(); renderItems(); renderSlip(); save();
     });
 
     $('#charGrid').addEventListener('click', function (e) {
@@ -4320,10 +4365,11 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
     when: toLocalInput(new Date()),
     cur: '¥',
     no: 'HP-206031',
-    items: [{ type: '双排上分', sub: 'SHUANG PAI', role: 'peipei', name: '栗子', note: '', qty: '3', amt: '128' }],
+    items: [{ type: '双排上分', sub: 'SHUANG PAI', role: 'peipei', name: '栗子', note: '', qty: '3', amt: '128', discount: '100' }],
     total: '',
     paid: '',
     discount: '100',
+    discountMode: 'order',
     cards: [{ id: 'card-1', name: '默认储蓄卡', balance: 0, totalRecharge: 0, totalConsume: 0, discount: '100', recharges: [], consumptions: [] }],
     activeCardId: 'card-1',
     cashConsumptions: [],
