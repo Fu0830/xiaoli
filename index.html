@@ -261,6 +261,14 @@ select.control{ appearance: none; -webkit-appearance: none; padding-right: 30px;
   display: grid; place-items: center; font-size: 15px; line-height: 1;
 }
 .item-del:hover{ color: #fff; background: #d98aa0; border-color: #d98aa0; }
+.name-row{ display: flex; gap: 6px; align-items: center; }
+.name-row .control{ flex: 1; min-width: 0; }
+.split-btn{
+  flex: none; height: 32px; padding: 0 10px; border-radius: 9px; cursor: pointer;
+  border: 1px solid var(--accent); background: transparent; color: var(--accent);
+  font-size: 12px; letter-spacing: .04em;
+}
+.split-btn:hover{ color: #fff; background: var(--accent); }
 .grid3{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
 /* 身份三选一：陪陪 / 场控 / 直属 */
@@ -2791,7 +2799,10 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
             }).join('') +
           '</div></div>' +
         '<div class="field"><label>' + ROLE_LABEL(it.role) + '名称</label>' +
-          '<input class="control" data-k="name" value="' + esc(it.name) + '" autocomplete="off" aria-label="' + ROLE_LABEL(it.role) + '名称"></div>' +
+          (((it.role || 'peipei') === 'peipei')
+            ? '<div class="name-row"><input class="control" data-k="name" value="' + esc(it.name) + '" autocomplete="off" aria-label="陪陪名称"><button type="button" class="split-btn" data-split="' + i + '" title="按空格拆分多人分单">分单</button></div>'
+            : '<input class="control" data-k="name" value="' + esc(it.name) + '" autocomplete="off" aria-label="' + ROLE_LABEL(it.role) + '名称">') +
+        '</div>' +
         '<div class="field"><label>陪陪留言<span class="hint">显示在小票对应单项下方</span></label>' +
           '<input class="control" data-k="note" value="' + esc(it.note || '') + '" autocomplete="off" placeholder="陪陪结单备注" aria-label="陪陪留言"></div>' +
         '<div class="grid3">' +
@@ -4160,6 +4171,18 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
           syncDiscountModeUI();
           renderItems(); renderSlip(); save();
         }
+        return;
+      }
+      var split = e.target.closest('[data-split]');
+      if (split) {
+        var si = Number(split.dataset.split);
+        var sit = state.items[si];
+        var parts = (sit.name || '').trim().split(/\s+/).filter(Boolean);
+        if (parts.length < 2) { toast('名称中用空格隔开多人后再分单'); return; }
+        var base = Object.assign({}, sit);
+        var news = parts.map(function (p) { var o = Object.assign({}, base); o.name = p; return o; });
+        state.items.splice.apply(state.items, [si, 1].concat(news));
+        renderItems(); renderSlip(); save();
         return;
       }
       var del = e.target.closest('[data-del]');
