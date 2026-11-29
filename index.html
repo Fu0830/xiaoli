@@ -2716,7 +2716,7 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
       '<div class="tk-sum-l"><small>TOTAL · 合计</small><b>' + money(sumShown, false) + '</b>' + discSmall + '</div>' +
       stampBlock + '</div>';
     var _balCard = activeCard();
-    var balText = _balCard ? money(round2(_balCard.balance), false) : money(0, false);
+    var balText = _balCard ? money(round2(_balCard.balance), false) : money(state.cashBalance || 0, false);
     var fChips = '<div class="tk-two">' +
       '<div class="tk-chip a"><small>实付 PAID</small><b>' + money(paid, false) + '</b></div>' +
       '<div class="tk-chip b"><small>卡内余额 BALANCE</small><b>' + balText + '</b></div></div>';
@@ -2998,7 +2998,11 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
     var card = activeCard();
     var view = $('#wBalanceView');
     if (view) view.textContent = card ? money(card.balance) : '散单 · 不记余额';
-    var balInput = $('#balance'); if (balInput) balInput.value = card ? fmt(card.balance) : '0';
+    var balInput = $('#balance');
+    if (balInput) {
+      if (card) { balInput.disabled = true; balInput.value = fmt(card.balance); }
+      else { balInput.disabled = false; balInput.value = state.cashBalance || ''; }
+    }
     var trView = $('#wTotalRechargeView');
     if (trView) trView.textContent = card ? money(totalRechargeOf(card)) : '—';
     var tcView = $('#wTotalConsumeView');
@@ -4205,6 +4209,7 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
       state.discount = '100';
       state.discountMode = 'order';
       state.balance = DEFAULTS.balance;
+      state.cashBalance = '';
       syncForm(); renderItems(); renderSlip(); save();
       toast('已清空点单项目与结算内容');
     });
@@ -4236,6 +4241,10 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
     });
     $('#discount').addEventListener('input', function (e) {
       state.discount = e.target.value; renderSlip(); save();
+    });
+    $('#balance').addEventListener('input', function (e) {
+      if (activeCard()) return;
+      state.cashBalance = e.target.value; renderSlip(); save();
     });
     var modeSeg = $('#discountModeSeg');
     if (modeSeg) modeSeg.addEventListener('click', function (e) {
@@ -4398,6 +4407,7 @@ try { exports.GifWriter = GifWriter; exports.GifReader = GifReader } catch(e) {}
     cashConsumptions: [],
     slogan: '按单结清 · 谢绝挂账',
     balance: '1000',
+    cashBalance: '',
     quote: '今天这份手气，记得带回家',
     name: '小满',
     tail: '',
